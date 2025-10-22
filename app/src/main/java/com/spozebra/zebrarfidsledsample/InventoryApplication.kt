@@ -8,29 +8,57 @@ import com.spozebra.zebrarfidsledsample.rfid.RFIDReaderInterface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
 
 class InventoryApplication : Application() {
 
     private val applicationScope = CoroutineScope(Dispatchers.IO)
     
-    // Database Singleton
     val database: AppDatabase by lazy { AppDatabase.getDatabase(this) }
     
-    // Scanner Singletons - VIVONO QUI, A LIVELLO DI APPLICAZIONE
     var rfidInterface: RFIDReaderInterface? = null
     var scannerInterface: BarcodeScannerInterface? = null
 
     override fun onCreate() {
         super.onCreate()
-        populateDatabase()
+        populateDatabaseFromCsv()
     }
 
-    private fun populateDatabase() {
+    private fun populateDatabaseFromCsv() {
         applicationScope.launch {
             val dao = database.anagraficaArticoliDao()
             if (dao.count() == 0) {
-                dao.insert(AnagraficaArticoli(id = 1, codiceArticolo = "COD001", descrizione = "Sedia Ufficio Nera", barcodePrincipale = "123456789", altezza = 90f, larghezza = 50f, lunghezza = 50f, peso = 7.5f))
-                dao.insert(AnagraficaArticoli(id = 2, codiceArticolo = "COD002", descrizione = "Scrivania Legno Chiaro", barcodePrincipale = "987654321", altezza = 75f, larghezza = 120f, lunghezza = 60f, peso = 25f))
+                try {
+                    val inputStream = applicationContext.assets.open("anagrafica.csv")
+                    val reader = BufferedReader(InputStreamReader(inputStream))
+                    
+                    // Salta la riga di intestazione
+                    reader.readLine() 
+                    
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val parts = line!!.split(",")
+                        if (parts.size == 7) {
+                            val articolo = AnagraficaArticoli(
+                                // L'ID è autogenerato, quindi non lo impostiamo
+                                codiceArticolo = parts[0],
+                                descrizione = parts[1],
+                                barcodePrincipale = parts[2],
+                                altezza = parts[3].toFloatOrNull() ?: 0f,
+                                larghezza = parts[4].toFloatOrNull() ?: 0f,
+                                lunghezza = parts[5].toFloatOrNull() ?: 0f,
+                                peso = parts[6].toFloatOrNull() ?: 0f
+                            )
+                            dao.insert(articolo)
+                        }
+                    }
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                    // Inserisci dati di fallback se il file non esiste o è illeggibile
+                    dao.insert(AnagraficaArticoli(codiceArticolo = "FALLBACK-01", descrizione = "Articolo di Esempio", barcodePrincipale = "000000"))
+                }
             }
         }
     }
