@@ -1,25 +1,29 @@
 package com.spozebra.zebrarfidsledsample.rfid
 
 import android.content.Context
+import android.util.Log
 import com.spozebra.zebrarfidsledsample.ScanConnectionEnum
+import com.spozebra.zebrarfidsledsample.barcode.TagReadListener
 import com.zebra.rfid.api3.*
-import java.util.*
 
-class RFIDReaderInterface(var listener: IRFIDReaderListener?) : RfidEventsListener {
+class RFIDReaderInterface(
+    private val context: Context
+) : RfidEventsListener {
 
+    var listener: TagReadListener? = null
     private var readers: Readers? = null
-    var reader: RFIDReader? = null
+    private var reader: RFIDReader? = null
 
-    fun connect(context: Context, scanConnectionMode: ScanConnectionEnum): Boolean {
+    fun connect(scanConnectionMode: ScanConnectionEnum): Boolean {
         if (reader?.isConnected == true) {
             updateTriggerMode(scanConnectionMode)
             return true
         }
-        
+
         readers = Readers(context, ENUM_TRANSPORT.ALL)
         try {
             val availableRFIDReaderList = readers?.GetAvailableRFIDReaderList()
-            if (availableRFIDReaderList != null && availableRFIDReaderList.isNotEmpty()) {
+            if (!availableRFIDReaderList.isNullOrEmpty()) {
                 reader = availableRFIDReaderList[0].rfidReader
                 if (reader != null && !reader!!.isConnected) {
                     reader!!.connect()
@@ -34,55 +38,63 @@ class RFIDReaderInterface(var listener: IRFIDReaderListener?) : RfidEventsListen
     }
 
     fun updateTriggerMode(scanConnectionMode: ScanConnectionEnum) {
-        reader?.let { rfidReader ->
-            if (rfidReader.isConnected) {
-                try {
-                    if (scanConnectionMode == ScanConnectionEnum.SledScan) {
-                        rfidReader.Config.setKeylayoutType(ENUM_KEYLAYOUT_TYPE.UPPER_TRIGGER_FOR_SLED_SCAN)
-                    } else {
-                        rfidReader.Config.setKeylayoutType(ENUM_KEYLAYOUT_TYPE.UPPER_TRIGGER_FOR_SCAN)
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
+        try {
+            reader?.Config?.setKeylayoutType(
+                if (scanConnectionMode == ScanConnectionEnum.SledScan)
+                    ENUM_KEYLAYOUT_TYPE.UPPER_TRIGGER_FOR_SLED_SCAN
+                else
+                    ENUM_KEYLAYOUT_TYPE.UPPER_TRIGGER_FOR_SCAN
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
     private fun configureReader(scanConnectionMode: ScanConnectionEnum) {
-        reader?.let { rfidReader ->
-            if (rfidReader.isConnected) {
-                try {
+        try {
+            reader?.let { rfidReader ->
+                if (rfidReader.isConnected) {
                     rfidReader.Events.addEventsListener(this)
                     rfidReader.Events.setHandheldEvent(true)
                     rfidReader.Events.setTagReadEvent(true)
                     rfidReader.Events.setAttachTagDataWithReadEvent(false)
                     updateTriggerMode(scanConnectionMode)
-                } catch (e: Exception) {
-                    e.printStackTrace()
+                    Log.d("RFIDReaderInterface", "✅ Reader configurato correttamente")
                 }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
     override fun eventStatusNotify(rfidStatusEvents: RfidStatusEvents) {
-        if (rfidStatusEvents.StatusEventData.statusEventType === STATUS_EVENT_TYPE.HANDHELD_TRIGGER_EVENT) {
-            if (rfidStatusEvents.StatusEventData.HandheldTriggerEventData.handheldEvent === HANDHELD_TRIGGER_EVENT_TYPE.HANDHELD_TRIGGER_PRESSED) {
-                listener?.triggerPressed()
-                try { reader?.Actions?.Inventory?.perform() } catch (e: Exception) { e.printStackTrace() }
-            } else if (rfidStatusEvents.StatusEventData.HandheldTriggerEventData.handheldEvent === HANDHELD_TRIGGER_EVENT_TYPE.HANDHELD_TRIGGER_RELEASED) {
-                try { reader?.Actions?.Inventory?.stop() } catch (e: Exception) { e.printStackTrace() }
-                listener?.triggerReleased()
+        try {
+            if (rfidStatusEvents.StatusEventData.statusEventType == STATUS_EVENT_TYPE.HANDHELD_TRIGGER_EVENT) {
+                when (rfidStatusEvents.StatusEventData.HandheldTriggerEventData.handheldEvent) {
+                    HANDHELD_TRIGGER_EVENT_TYPE.HANDHELD_TRIGGER_PRESSED -> {
+                        listener?.onTriggerPressed()
+                        reader?.Actions?.Inventory?.perform()
+                    }
+                    HANDHELD_TRIGGER_EVENT_TYPE.HANDHELD_TRIGGER_RELEASED -> {
+                        reader?.Actions?.Inventory?.stop()
+                        listener?.onTriggerReleased()
+                    }
+                    else -> {}
+                }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
     override fun eventReadNotify(e: RfidReadEvents) {
-        val readTags = reader?.Actions?.getReadTags(100)
-        if (readTags != null) {
-            for (tag in readTags) {
-                listener?.newTagRead(tag.tagID)
+        try {
+            val readTags = reader?.Actions?.getReadTags(100)
+            readTags?.forEach { tag ->
+                listener?.onTagRead(tag.tagID)
             }
+        } catch (ex: Exception) {
+            ex.printStackTrace()
         }
     }
 

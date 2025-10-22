@@ -1,13 +1,15 @@
 package com.spozebra.zebrarfidsledsample.barcode
 
 import android.content.Context
+import android.util.Log
 import com.zebra.scannercontrol.*
-import java.util.ArrayList
 
-class BarcodeScannerInterface(var listener: IBarcodeScannedListener?) : IDcsSdkApiDelegate {
+class BarcodeScannerInterface(
+    var listener: IBarcodeScannedListener? = null
+) : IDcsSdkApiDelegate {
 
     private var sdkHandler: SDKHandler? = null
-    private var scannerInfoList: ArrayList<DCSScannerInfo> = ArrayList()
+    private val scannerInfoList = ArrayList<DCSScannerInfo>()
 
     fun getAvailableScanners(context: Context): ArrayList<DCSScannerInfo> {
         if (sdkHandler == null) {
@@ -32,10 +34,9 @@ class BarcodeScannerInterface(var listener: IBarcodeScannedListener?) : IDcsSdkA
     fun connectToScanner(scannerID: Int): Boolean {
         return try {
             val scanner = scannerInfoList.first { it.scannerID == scannerID }
-            if (scanner.isActive) {
-                return true
-            }
-            sdkHandler!!.dcssdkEstablishCommunicationSession(scanner.scannerID) == DCSSDKDefs.DCSSDK_RESULT.DCSSDK_RESULT_SUCCESS
+            if (scanner.isActive) true
+            else sdkHandler!!.dcssdkEstablishCommunicationSession(scanner.scannerID) ==
+                    DCSSDKDefs.DCSSDK_RESULT.DCSSDK_RESULT_SUCCESS
         } catch (e: Exception) {
             false
         }
@@ -46,11 +47,12 @@ class BarcodeScannerInterface(var listener: IBarcodeScannedListener?) : IDcsSdkA
     }
 
     override fun dcssdkEventBarcode(p0: ByteArray?, p1: Int, p2: Int) {
-        val barcode = String(p0!!)
+        val barcode = String(p0 ?: return)
+        Log.d("BarcodeScannerInterface", "📦 Barcode letto: $barcode")
         listener?.newBarcodeScanned(barcode)
     }
 
-    // Metodi dell'interfaccia non usati
+    // Eventi non utilizzati
     override fun dcssdkEventScannerAppeared(p0: DCSScannerInfo?) {}
     override fun dcssdkEventScannerDisappeared(p0: Int) {}
     override fun dcssdkEventCommunicationSessionEstablished(p0: DCSScannerInfo?) {}
