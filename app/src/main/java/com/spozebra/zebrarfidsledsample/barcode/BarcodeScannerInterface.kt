@@ -1,17 +1,15 @@
 package com.spozebra.zebrarfidsledsample.barcode
 
 import android.content.Context
-import android.util.Log
 import com.zebra.scannercontrol.*
+import java.util.ArrayList
 
-class BarcodeScannerInterface(
-    var listener: IBarcodeScannedListener? = null
-) : IDcsSdkApiDelegate {
+class BarcodeScannerInterface(private val context: Context, var listener: IBarcodeScannedListener?) : IDcsSdkApiDelegate {
 
     private var sdkHandler: SDKHandler? = null
     private val scannerInfoList = ArrayList<DCSScannerInfo>()
 
-    fun getAvailableScanners(context: Context): ArrayList<DCSScannerInfo> {
+    fun initialize() {
         if (sdkHandler == null) {
             sdkHandler = SDKHandler(context)
         }
@@ -26,18 +24,18 @@ class BarcodeScannerInterface(
 
         sdkHandler!!.dcssdkSubsribeForEvents(notificationsMask)
         sdkHandler!!.dcssdkEnableAvailableScannersDetection(true)
-
         sdkHandler!!.dcssdkGetAvailableScannersList(scannerInfoList)
-        return scannerInfoList
     }
 
     fun connectToScanner(scannerID: Int): Boolean {
         return try {
             val scanner = scannerInfoList.first { it.scannerID == scannerID }
-            if (scanner.isActive) true
-            else sdkHandler!!.dcssdkEstablishCommunicationSession(scanner.scannerID) ==
-                    DCSSDKDefs.DCSSDK_RESULT.DCSSDK_RESULT_SUCCESS
+            if (scanner.isActive) {
+                return true
+            }
+            sdkHandler!!.dcssdkEstablishCommunicationSession(scanner.scannerID) == DCSSDKDefs.DCSSDK_RESULT.DCSSDK_RESULT_SUCCESS
         } catch (e: Exception) {
+            e.printStackTrace()
             false
         }
     }
@@ -47,12 +45,11 @@ class BarcodeScannerInterface(
     }
 
     override fun dcssdkEventBarcode(p0: ByteArray?, p1: Int, p2: Int) {
-        val barcode = String(p0 ?: return)
-        Log.d("BarcodeScannerInterface", "📦 Barcode letto: $barcode")
+        val barcode = String(p0!!)
         listener?.newBarcodeScanned(barcode)
     }
 
-    // Eventi non utilizzati
+    // Metodi dell'interfaccia non usati
     override fun dcssdkEventScannerAppeared(p0: DCSScannerInfo?) {}
     override fun dcssdkEventScannerDisappeared(p0: Int) {}
     override fun dcssdkEventCommunicationSessionEstablished(p0: DCSScannerInfo?) {}

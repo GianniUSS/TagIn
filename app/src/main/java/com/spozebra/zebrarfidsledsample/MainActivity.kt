@@ -30,7 +30,6 @@ class MainActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDReaderLi
     private lateinit var tagsList: ArrayAdapter<String>
     
     private val app: InventoryApplication by lazy { application as InventoryApplication }
-    private val tempTags = HashSet<String>()
     private var isInitialized = false
 
     private val dataWedgeReceiver = object : BroadcastReceiver() {
@@ -112,7 +111,7 @@ class MainActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDReaderLi
         progressBar.visibility = View.VISIBLE
         inventoryButton.isEnabled = false
         
-        if (app.scannerInterface == null) app.scannerInterface = BarcodeScannerInterface(this)
+        if (app.scannerInterface == null) app.scannerInterface = BarcodeScannerInterface(this, this)
         if (app.rfidInterface == null) app.rfidInterface = RFIDReaderInterface(this)
         
         val context: Context = applicationContext
@@ -120,6 +119,7 @@ class MainActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDReaderLi
         Thread {
             TerminalScanDWInterface(context).configure()
             
+            app.scannerInterface!!.initialize()
             val availableScannerList = app.scannerInterface!!.getAvailableScanners(context)
             if (availableScannerList.isNotEmpty()) {
                 app.scannerInterface!!.connectToScanner(availableScannerList.first().scannerID)
@@ -165,22 +165,21 @@ class MainActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDReaderLi
     }
 
     override fun newTagRead(epc: String?) {
-        epc?.let {
-            if (tagsList.getPosition(it) < 0) {
-                tempTags.add(it)
+        runOnUiThread {
+            epc?.let {
+                 if (tagsList.getPosition(it) < 0) {
+                    tagsList.insert(it, 0)
+                }
             }
         }
     }
     
     override fun triggerPressed() {
-        tempTags.clear()
+        // Non necessario in questa Activity
     }
 
     override fun triggerReleased() {
-        runOnUiThread {
-            tempTags.forEach { tagsList.insert(it, 0) }
-            tempTags.clear()
-        }
+        // Non necessario in questa Activity
     }
 
     override fun onDestroy() {
