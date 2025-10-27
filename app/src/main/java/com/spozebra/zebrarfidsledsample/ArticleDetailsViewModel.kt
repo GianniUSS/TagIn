@@ -5,49 +5,68 @@ import com.spozebra.zebrarfidsledsample.database.AnagraficaArticoli
 import com.spozebra.zebrarfidsledsample.database.AnagraficaArticoliDao
 import com.spozebra.zebrarfidsledsample.database.UnitaDiCarico
 import com.spozebra.zebrarfidsledsample.database.UnitaDiCaricoDao
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class ArticleDetailsViewModel(
-    private val anagraficaDao: AnagraficaArticoliDao,
-    private val unitaDiCaricoDao: UnitaDiCaricoDao
+    private val anagraficaArticoliDao: AnagraficaArticoliDao,
+    private val unitaDiCaricoDao: UnitaDiCaricoDao,
+    private val articleId: Int
 ) : ViewModel() {
 
-    private val _articleDetails = MutableLiveData<AnagraficaArticoli?>()
-    val articleDetails: LiveData<AnagraficaArticoli?> = _articleDetails
+    private val _article = MutableLiveData<AnagraficaArticoli?>()
+    val article: LiveData<AnagraficaArticoli?> = _article
 
     private val _loadingUnits = MutableLiveData<List<UnitaDiCarico>>()
     val loadingUnits: LiveData<List<UnitaDiCarico>> = _loadingUnits
 
-    fun loadArticleData(articleId: Int) {
+    init {
+        loadArticleAndUnits()
+    }
+
+    private fun loadArticleAndUnits() {
         viewModelScope.launch {
-            _articleDetails.value = anagraficaDao.getArticoloById(articleId)
-            _loadingUnits.value = unitaDiCaricoDao.getUnitaDiCaricoPerArticoloSync(articleId)
+            _article.value = anagraficaArticoliDao.getArticoloById(articleId)
+            unitaDiCaricoDao.getUnitaDiCaricoPerArticolo(articleId).collect {
+                _loadingUnits.value = it
+            }
+        }
+    }
+
+    fun updateArticle(codiceArticolo: String, descrizione: String, barcode: String, altezza: Float?, larghezza: Float?, lunghezza: Float?, peso: Float?) {
+        viewModelScope.launch {
+            val currentArticle = _article.value ?: return@launch
+            val updatedArticle = currentArticle.copy(
+                codiceArticolo = codiceArticolo,
+                descrizione = descrizione,
+                barcodePrincipale = barcode,
+                altezza = altezza,
+                larghezza = larghezza,
+                lunghezza = lunghezza,
+                peso = peso
+            )
+            anagraficaArticoliDao.update(updatedArticle)
+            _article.value = updatedArticle
         }
     }
     
-    fun updateArticle(article: AnagraficaArticoli) {
+    fun addLoadingUnit(unit: UnitaDiCarico) {
         viewModelScope.launch {
-            anagraficaDao.update(article)
-        }
-    }
-    
-    fun addLoadingUnit(unitaDiCarico: UnitaDiCarico) {
-        viewModelScope.launch {
-            unitaDiCaricoDao.insert(unitaDiCarico)
-            // Ricarica la lista per aggiornare l'UI
-            _loadingUnits.value = unitaDiCaricoDao.getUnitaDiCaricoPerArticoloSync(unitaDiCarico.articoloId)
+            unitaDiCaricoDao.insert(unit)
         }
     }
 }
 
+
 class ArticleDetailsViewModelFactory(
-    private val anagraficaDao: AnagraficaArticoliDao,
-    private val unitaDiCaricoDao: UnitaDiCaricoDao
+    private val anagraficaArticoliDao: AnagraficaArticoliDao,
+    private val unitaDiCaricoDao: UnitaDiCaricoDao,
+    private val articleId: Int
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(ArticleDetailsViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return ArticleDetailsViewModel(anagraficaDao, unitaDiCaricoDao) as T
+            return ArticleDetailsViewModel(anagraficaArticoliDao, unitaDiCaricoDao, articleId) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

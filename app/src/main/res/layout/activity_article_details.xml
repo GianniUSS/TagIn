@@ -31,20 +31,38 @@
                     android:text="Dettagli Anagrafici"
                     android:textAppearance="?attr/textAppearanceHeadline6" />
 
-                <TextView
-                    android:id="@+id/details_code_textview"
-                    android:layout_width="wrap_content"
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:textAppearance="?attr/textAppearanceBody1"
-                    tools:text="Codice: COD001" />
-                <TextView
-                    android:id="@+id/details_description_textview"
-                    android:layout_width="wrap_content"
+                    android:hint="Codice Articolo">
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/details_code_edittext"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"/>
+                </com.google.android.material.textfield.TextInputLayout>
+                
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:textAppearance="?attr/textAppearanceBody1"
-                    tools:text="Descrizione: Sedia Ufficio Nera" />
+                    android:layout_marginTop="8dp"
+                    android:hint="Descrizione">
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/details_description_edittext"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"/>
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="Barcode Principale">
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/details_barcode_edittext"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"/>
+                </com.google.android.material.textfield.TextInputLayout>
                 
                 <View
                     android:layout_width="match_parent"

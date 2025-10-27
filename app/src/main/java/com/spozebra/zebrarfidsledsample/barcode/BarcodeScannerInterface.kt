@@ -24,7 +24,11 @@ class BarcodeScannerInterface(private val context: Context, var listener: IBarco
 
         sdkHandler!!.dcssdkSubsribeForEvents(notificationsMask)
         sdkHandler!!.dcssdkEnableAvailableScannersDetection(true)
+    }
+    
+    fun getAvailableScanners(context: Context): ArrayList<DCSScannerInfo> {
         sdkHandler!!.dcssdkGetAvailableScannersList(scannerInfoList)
+        return scannerInfoList
     }
 
     fun connectToScanner(scannerID: Int): Boolean {

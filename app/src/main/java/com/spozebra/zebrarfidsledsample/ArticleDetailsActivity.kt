@@ -2,7 +2,6 @@ package com.spozebra.zebrarfidsledsample
 
 import android.content.Context
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -18,14 +17,17 @@ import com.spozebra.zebrarfidsledsample.database.UnitaDiCarico
 
 class ArticleDetailsActivity : AppCompatActivity() {
 
+    private val articleId by lazy { intent.getIntExtra("ARTICLE_ID", -1) }
+
     private val viewModel: ArticleDetailsViewModel by viewModels {
         val database = AppDatabase.getDatabase(this)
-        ArticleDetailsViewModelFactory(database.anagraficaArticoliDao(), database.unitaDiCaricoDao())
+        ArticleDetailsViewModelFactory(database.anagraficaArticoliDao(), database.unitaDiCaricoDao(), articleId)
     }
 
     // Viste Dettagli Articolo
-    private lateinit var codeTextView: TextView
-    private lateinit var descriptionTextView: TextView
+    private lateinit var codeEditText: TextInputEditText
+    private lateinit var descriptionEditText: TextInputEditText
+    private lateinit var barcodeEditText: TextInputEditText
     private lateinit var heightEditText: TextInputEditText
     private lateinit var widthEditText: TextInputEditText
     private lateinit var lengthEditText: TextInputEditText
@@ -56,19 +58,14 @@ class ArticleDetailsActivity : AppCompatActivity() {
 
         bindViews()
         setupListeners()
-
-        val articleId = intent.getIntExtra("ARTICLE_ID", -1)
-        if (articleId != -1) {
-            viewModel.loadArticleData(articleId)
-        }
-
         observeViewModel()
     }
 
     private fun bindViews() {
         // Dettagli
-        codeTextView = findViewById(R.id.details_code_textview)
-        descriptionTextView = findViewById(R.id.details_description_textview)
+        codeEditText = findViewById(R.id.details_code_edittext)
+        descriptionEditText = findViewById(R.id.details_description_edittext)
+        barcodeEditText = findViewById(R.id.details_barcode_edittext)
         heightEditText = findViewById(R.id.details_height_edittext)
         widthEditText = findViewById(R.id.details_width_edittext)
         lengthEditText = findViewById(R.id.details_length_edittext)
@@ -95,7 +92,7 @@ class ArticleDetailsActivity : AppCompatActivity() {
     }
 
     private fun observeViewModel() {
-        viewModel.articleDetails.observe(this) { article ->
+        viewModel.article.observe(this) { article ->
             currentArticle = article
             article?.let { displayArticleDetails(it) }
         }
@@ -105,8 +102,9 @@ class ArticleDetailsActivity : AppCompatActivity() {
     }
 
     private fun displayArticleDetails(article: AnagraficaArticoli) {
-        codeTextView.text = "Codice: ${article.codiceArticolo}"
-        descriptionTextView.text = "Descrizione: ${article.descrizione}"
+        codeEditText.setText(article.codiceArticolo)
+        descriptionEditText.setText(article.descrizione)
+        barcodeEditText.setText(article.barcodePrincipale ?: "")
         heightEditText.setText(article.altezza?.toString() ?: "")
         widthEditText.setText(article.larghezza?.toString() ?: "")
         lengthEditText.setText(article.lunghezza?.toString() ?: "")
@@ -131,14 +129,15 @@ class ArticleDetailsActivity : AppCompatActivity() {
     }
     
     private fun handleSave() {
-        val articleToUpdate = currentArticle ?: return
-        val updatedArticle = articleToUpdate.copy(
+        viewModel.updateArticle(
+            codiceArticolo = codeEditText.text.toString(),
+            descrizione = descriptionEditText.text.toString(),
+            barcode = barcodeEditText.text.toString(),
             altezza = heightEditText.text.toString().toFloatOrNull(),
             larghezza = widthEditText.text.toString().toFloatOrNull(),
             lunghezza = lengthEditText.text.toString().toFloatOrNull(),
             peso = weightEditText.text.toString().toFloatOrNull()
         )
-        viewModel.updateArticle(updatedArticle)
         hideKeyboardAndClearFocus(saveButton)
         Toast.makeText(this, "Modifiche salvate", Toast.LENGTH_SHORT).show()
     }

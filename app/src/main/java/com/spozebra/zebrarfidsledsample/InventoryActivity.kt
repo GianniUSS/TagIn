@@ -11,10 +11,12 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.ListView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
@@ -31,7 +33,11 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
 
     private val viewModel: InventoryViewModel by viewModels {
         val database = AppDatabase.getDatabase(this)
-        InventoryViewModelFactory(database.anagraficaArticoliDao(), database.operazioniCensimentoDao(), database.tagRegistratiDao())
+        InventoryViewModelFactory(
+            database.anagraficaArticoliDao(),
+            database.operazioniCensimentoDao(),
+            database.tagRegistratiDao()
+        )
     }
 
     private val app: InventoryApplication by lazy { application as InventoryApplication }
@@ -39,6 +45,7 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
     // Viste UI
     private lateinit var searchAutoComplete: AutoCompleteTextView
     private lateinit var quantityEditText: TextInputEditText
+    private lateinit var scanTypeSpinner: Spinner
     private lateinit var toggleScanMode: MaterialButtonToggleGroup
     private lateinit var startScanButton: Button
     private lateinit var confirmButton: Button
@@ -53,15 +60,16 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
     private var isScanning = false
     private var isUserTyping = true
     private var currentScanMode: ScanConnectionEnum = ScanConnectionEnum.SledScan
+    private var currentScanType: String = "Serialized"
     private lateinit var initialScanMode: ScanConnectionEnum
     private var isDWRegistered: Boolean = false
 
-    // Dati per logica "anti-incanto" e "anti-eco"
+    // Dati temporanei
     private val tempTags = HashSet<String>()
     private var lastScannedData: String? = null
     private var lastScanTime: Long = 0
-    
-    // Adapters e Dati
+
+    // Adapter
     private var articlesAdapter: ArrayAdapter<String>? = null
     private lateinit var tagsAdapter: ArrayAdapter<String>
     private var allArticles: List<AnagraficaArticoli> = emptyList()
@@ -85,6 +93,7 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
         bindViews()
         setupAutoComplete()
         setupListView()
+        setupScanTypeSpinner()
         setupListeners()
         observeViewModel()
         updateUiState()
@@ -102,14 +111,11 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
         } else {
             toggleScanMode.check(R.id.button_rfid)
         }
-        updateUiState()
     }
 
     override fun onPause() {
         super.onPause()
-        if(isScanning) {
-            stopInventorySession()
-        }
+        if (isScanning) stopInventorySession()
         unregisterReceivers()
         if (app.scannerInterface?.listener == this) app.scannerInterface?.listener = null
         if (app.rfidInterface?.listener == this) app.rfidInterface?.listener = null
@@ -119,6 +125,7 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
         searchAutoComplete = findViewById(R.id.search_article_autocomplete)
         detailsButton = findViewById(R.id.details_button)
         quantityEditText = findViewById(R.id.quantity_edit_text)
+        scanTypeSpinner = findViewById(R.id.scan_type_spinner)
         toggleScanMode = findViewById(R.id.toggle_scan_mode)
         startScanButton = findViewById(R.id.start_scan_button)
         confirmButton = findViewById(R.id.confirm_button)
@@ -128,13 +135,26 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
         locationEditText = findViewById(R.id.location_edit_text)
     }
 
-    private fun setupListView(){
+    private fun setupListView() {
         tagsAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList())
         tagsListView.adapter = tagsAdapter
     }
+    
+    private fun setupScanTypeSpinner() {
+        val scanTypes = arrayOf("Serialized", "Bulk")
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, scanTypes)
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        scanTypeSpinner.adapter = adapter
+        scanTypeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
+                currentScanType = parent.getItemAtPosition(position).toString()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>) {}
+        }
+    }
 
     private fun setupAutoComplete() {
-        articlesAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, mutableListOf<String>())
+        articlesAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, mutableListOf())
         searchAutoComplete.setAdapter(articlesAdapter)
         searchAutoComplete.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -187,7 +207,7 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
             app.rfidInterface?.updateTriggerMode(currentScanMode)
         }
         startScanButton.setOnClickListener { handleScanToggle() }
-        confirmButton.setOnClickListener { handleConfirm() } // Il pulsante manuale usa sempre handleConfirm
+        confirmButton.setOnClickListener { handleConfirm() }
     }
 
     private fun observeViewModel() {
@@ -202,19 +222,17 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
 
     private fun startInventorySession() {
         if (isScanning) return
-        
         val currentQuantity = quantityEditText.text.toString().toIntOrNull() ?: 0
         if (selectedArticle == null || currentQuantity <= 0) {
             Toast.makeText(this, "Seleziona un articolo e imposta la quantità", Toast.LENGTH_SHORT).show()
             return
         }
-        
         isScanning = true
         tagsAdapter.clear()
         tempTags.clear()
         updateUiState()
     }
-    
+
     private fun stopInventorySession() {
         if (!isScanning) return
         isScanning = false
@@ -226,30 +244,31 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
 
     private fun handleScanToggle() {
         hideKeyboardAndClearFocus(currentFocus ?: View(this))
-        if (!isScanning) {
-            startInventorySession()
-        } else {
-            stopInventorySession()
-        }
+        if (!isScanning) startInventorySession() else stopInventorySession()
     }
     
     private fun handleConfirm() {
         val article = selectedArticle ?: return
         val quantity = quantityEditText.text.toString().toIntOrNull() ?: 0
         val location = locationEditText.text.toString()
-
-        if (location.isEmpty()){
+        if (location.isEmpty()) {
             Toast.makeText(this, "Scansionare un'ubicazione", Toast.LENGTH_SHORT).show()
             return
         }
+        
+        val tagsToSave = if (currentScanType == "Bulk" && tagsAdapter.count > 0) {
+            // In modalità Bulk, salviamo solo il primo (e unico) tag letto
+            listOf(tagsAdapter.getItem(0)!!)
+        } else {
+            (0 until tagsAdapter.count).map { tagsAdapter.getItem(it)!! }
+        }
 
-        val tagsToSave = (0 until tagsAdapter.count).map { tagsAdapter.getItem(it)!! }
         viewModel.saveInventoryOperation(article.id, quantity, tagsToSave, location)
         Toast.makeText(this, "Censimento salvato!", Toast.LENGTH_LONG).show()
         resetScreen()
     }
 
-    private fun resetScreen(){
+    private fun resetScreen() {
         isUserTyping = false
         searchAutoComplete.setText("")
         isUserTyping = true
@@ -258,15 +277,12 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
         tagsAdapter.clear()
         selectedArticle = null
         isScanning = false
-        
         currentScanMode = initialScanMode
         app.rfidInterface?.updateTriggerMode(currentScanMode)
-        if (currentScanMode == ScanConnectionEnum.TerminalScan) {
-            toggleScanMode.check(R.id.button_barcode)
-        } else {
-            toggleScanMode.check(R.id.button_rfid)
-        }
-        
+        toggleScanMode.check(
+            if (currentScanMode == ScanConnectionEnum.TerminalScan) R.id.button_barcode
+            else R.id.button_rfid
+        )
         updateUiState()
     }
 
@@ -276,25 +292,29 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
         val scanModeSelected = toggleScanMode.checkedButtonId != -1
 
         detailsButton.isEnabled = articleSelected
+        
+        startScanButton.text = if (isScanning) "FERMA SCANSIONE" else "AVVIA SCANSIONE"
+        startScanButton.isEnabled = if (isScanning) true else (articleSelected && quantityEntered && scanModeSelected)
 
-        if (isScanning) {
-            startScanButton.text = "FERMA SCANSIONE"
-            startScanButton.isEnabled = true
-        } else {
-            startScanButton.text = "AVVIA SCANSIONE"
-            startScanButton.isEnabled = articleSelected && quantityEntered && scanModeSelected
+        searchAutoComplete.isEnabled = !isScanning
+        quantityEditText.isEnabled = !isScanning
+        scanTypeSpinner.isEnabled = !isScanning
+        for (i in 0 until toggleScanMode.childCount) {
+            toggleScanMode.getChildAt(i).isEnabled = !isScanning
         }
 
         val targetQuantity = quantityEditText.text.toString().toIntOrNull() ?: 0
-        val quantityReached = tagsAdapter.count >= targetQuantity && targetQuantity > 0
+        val quantityReached = if(currentScanType == "Bulk") tagsAdapter.count > 0 else tagsAdapter.count >= targetQuantity && targetQuantity > 0
+
         locationLayout.visibility = if (quantityReached) View.VISIBLE else View.GONE
 
         val locationEntered = locationEditText.text.toString().isNotEmpty()
         confirmButton.isEnabled = quantityReached && locationEntered
 
+        val countText = if (currentScanType == "Bulk" && quantityReached) targetQuantity else tagsAdapter.count
         val quantityText = quantityEditText.text.toString().ifEmpty { "0" }
-        scanStatusText.text = "Letti ${tagsAdapter.count} di $quantityText"
-        scanStatusText.visibility = if(tagsAdapter.count > 0 || quantityEntered) View.VISIBLE else View.INVISIBLE
+        scanStatusText.text = "Letti $countText di $quantityText"
+        scanStatusText.visibility = if (tagsAdapter.count > 0 || quantityEntered) View.VISIBLE else View.INVISIBLE
     }
 
     private fun hideKeyboardAndClearFocus(view: View) {
@@ -312,8 +332,8 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
         }
     }
 
-    private fun unregisterReceivers(){
-        if(isDWRegistered) {
+    private fun unregisterReceivers() {
+        if (isDWRegistered) {
             unregisterReceiver(dataWedgeReceiver)
             isDWRegistered = false
         }
@@ -321,20 +341,20 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
 
     override fun newBarcodeScanned(barcode: String?) {
         val now = System.currentTimeMillis()
-        if (barcode == lastScannedData && (now - lastScanTime) < 500) { // DEBOUNCE
-            return
-        }
+        if (barcode == lastScannedData && (now - lastScanTime) < 500) return
         lastScannedData = barcode
         lastScanTime = now
 
         runOnUiThread {
             if (locationEditText.isFocused) {
                 locationEditText.setText(barcode)
-                // Esegui il salvataggio direttamente da qui, in modo atomico
                 handleConfirm()
-            } else if (isScanning) {
-                handleNewScan(barcode)
+                return@runOnUiThread
             }
+
+            if (!isScanning) return@runOnUiThread
+
+            handleNewScan(barcode)
         }
     }
 
@@ -345,60 +365,70 @@ class InventoryActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDRea
             }
         }
     }
-    
-    private fun handleNewScan(tag: String?){
-        if(!isScanning || tag == null) return
 
-        val targetQuantity = quantityEditText.text.toString().toIntOrNull() ?: 0
+    private fun handleNewScan(tag: String?) {
+        if (tag == null) return
 
-        var alreadyExists = false
-        for (i in 0 until tagsAdapter.count) {
-            if (tagsAdapter.getItem(i) == tag) {
-                alreadyExists = true
-                break
+        if (currentScanType == "Bulk") {
+            if (tagsAdapter.count == 0) {
+                tagsAdapter.add(tag)
+                checkQuantityReached()
             }
-        }
-
-        if (!alreadyExists && tagsAdapter.count < targetQuantity) {
-            tagsAdapter.insert(tag, 0)
-            checkQuantityReached()
+        } else { // Serialized
+            val targetQuantity = quantityEditText.text.toString().toIntOrNull() ?: 0
+            if (tagsAdapter.getPosition(tag) < 0 && tagsAdapter.count < targetQuantity) {
+                tagsAdapter.insert(tag, 0)
+                checkQuantityReached()
+            }
         }
         updateUiState()
     }
-    
+
     private fun checkQuantityReached() {
         val targetQuantity = quantityEditText.text.toString().toIntOrNull() ?: 0
-        if (tagsAdapter.count >= targetQuantity && targetQuantity > 0) {
+        val isComplete = if (currentScanType == "Bulk") {
+            tagsAdapter.count > 0 && targetQuantity > 0
+        } else {
+            tagsAdapter.count >= targetQuantity && targetQuantity > 0
+        }
+
+        if (isComplete) {
             stopInventorySession()
             Handler(Looper.getMainLooper()).postDelayed({
                 locationEditText.requestFocus()
             }, 250)
         }
     }
-    
+
     override fun triggerPressed() {
-        if (isScanning) {
-            if (currentScanMode == ScanConnectionEnum.SledScan) {
-                tempTags.clear()
-                try {
-                    app.rfidInterface?.reader?.Actions?.Inventory?.perform()
-                } catch (_: Exception) {}
-            }
+        if (!isScanning) return
+        if (currentScanMode == ScanConnectionEnum.SledScan) {
+            tempTags.clear()
+            try {
+                app.rfidInterface?.reader?.Actions?.Inventory?.perform()
+            } catch (_: Exception) {}
         }
     }
 
     override fun triggerReleased() {
-        if (isScanning && currentScanMode == ScanConnectionEnum.SledScan) {
+        if (!isScanning) return
+        if (currentScanMode == ScanConnectionEnum.SledScan) {
             try {
                 app.rfidInterface?.reader?.Actions?.Inventory?.stop()
             } catch (_: Exception) {}
             
             runOnUiThread {
-                val targetQuantity = quantityEditText.text.toString().toIntOrNull() ?: 0
-                val spaceAvailable = targetQuantity - tagsAdapter.count
-                if (spaceAvailable > 0 && tempTags.isNotEmpty()) {
-                    val tagsToAdd = tempTags.take(spaceAvailable)
-                    tagsAdapter.addAll(tagsToAdd)
+                 if (currentScanType == "Bulk") {
+                    if (tempTags.isNotEmpty() && tagsAdapter.count == 0) {
+                        tagsAdapter.add(tempTags.first())
+                    }
+                } else { // Serialized
+                    val targetQuantity = quantityEditText.text.toString().toIntOrNull() ?: 0
+                    val spaceAvailable = targetQuantity - tagsAdapter.count
+                    if (spaceAvailable > 0 && tempTags.isNotEmpty()) {
+                        val tagsToAdd = tempTags.take(spaceAvailable)
+                        tagsAdapter.addAll(tagsToAdd)
+                    }
                 }
                 tempTags.clear()
                 updateUiState()

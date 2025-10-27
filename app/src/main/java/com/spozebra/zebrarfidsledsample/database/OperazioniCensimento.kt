@@ -12,13 +12,13 @@ import java.util.Date
     foreignKeys = [ForeignKey(entity = AnagraficaArticoli::class,
         parentColumns = ["id"],
         childColumns = ["articolo_id"],
-        onDelete = ForeignKey.CASCADE)])
+        onDelete = ForeignKey.SET_NULL)])
 data class OperazioniCensimento(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
     
     @ColumnInfo(name = "articolo_id")
-    val articoloId: Int,
+    val articoloId: Int?,
     
     @ColumnInfo(name = "quantita_contata")
     val quantitaContata: Int,
@@ -26,5 +26,5 @@ data class OperazioniCensimento(
     @ColumnInfo(name = "data_ora")
     val dataOra: Date,
     
-    val ubicazione: String? // Nuova colonna
+    val ubicazione: String?
 )

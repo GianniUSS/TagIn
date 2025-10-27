@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
-@Database(entities = [AnagraficaArticoli::class, OperazioniCensimento::class, TagRegistrati::class, UnitaDiCarico::class], version = 3, exportSchema = false) // VERSIONE INCREMENTATA
+@Database(entities = [AnagraficaArticoli::class, OperazioniCensimento::class, TagRegistrati::class, UnitaDiCarico::class], version = 2, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
 
@@ -24,9 +24,9 @@ abstract class AppDatabase : RoomDatabase() {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "inventario_database"
+                    "inventory_database"
                 )
-                .fallbackToDestructiveMigration()
+                .fallbackToDestructiveMigration() // Aggiunta regola di migrazione
                 .build()
                 INSTANCE = instance
                 instance

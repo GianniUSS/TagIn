@@ -2,69 +2,58 @@ package com.spozebra.zebrarfidsledsample
 
 import androidx.lifecycle.*
 import com.spozebra.zebrarfidsledsample.database.*
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Date
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class InventoryViewModel(
-    private val anagraficaDao: AnagraficaArticoliDao,
-    private val operazioniDao: OperazioniCensimentoDao,
-    private val tagsDao: TagRegistratiDao
+    private val anagraficaArticoliDao: AnagraficaArticoliDao,
+    private val operazioniCensimentoDao: OperazioniCensimentoDao,
+    private val tagRegistratiDao: TagRegistratiDao
 ) : ViewModel() {
 
-    val searchQuery = MutableStateFlow("")
+    val searchQuery = MutableLiveData<String>("")
 
-    val searchResults = searchQuery.flatMapLatest { query ->
-        if (query.isBlank()) {
-            anagraficaDao.getAllArticoli()
-        } else {
-            anagraficaDao.searchArticoli(query)
-        }
-    }.asLiveData()
-    
-    fun saveInventoryOperation(
-        articoloId: Int,
-        quantita: Int,
-        tagsLetti: List<String>,
-        ubicazione: String?
-    ) {
-        viewModelScope.launch {
-            val operazione = OperazioniCensimento(
-                articoloId = articoloId,
-                quantitaContata = quantita,
-                dataOra = java.util.Date(),
-                ubicazione = ubicazione
-            )
-            val operazioneId = operazioniDao.insert(operazione)
-
-            val tagsDaInserire = tagsLetti.map { tag ->
-                TagRegistrati(
-                    idTag = tag,
-                    idOperazione = operazioneId.toInt()
-                )
+    val searchResults: LiveData<List<AnagraficaArticoli>> = searchQuery.switchMap { query ->
+        liveData(Dispatchers.IO) {
+            if (query.isNullOrEmpty() || query.length < 2) {
+                emit(emptyList())
+            } else {
+                emit(anagraficaArticoliDao.searchArticoli("%$query%"))
             }
-            tagsDao.insertAll(tagsDaInserire)
         }
     }
-    
-    fun updateArticleDetails(articolo: AnagraficaArticoli) {
-        viewModelScope.launch {
-            anagraficaDao.update(articolo)
+
+    fun saveInventoryOperation(articoloId: Int, quantity: Int, tags: List<String>, location: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val operazione = OperazioniCensimento(
+                articoloId = articoloId,
+                quantitaContata = quantity,
+                dataOra = Date(),
+                ubicazione = location
+            )
+            val operazioneId = operazioniCensimentoDao.insert(operazione)
+
+            if (tags.isNotEmpty()) {
+                val tagsToInsert = tags.map { tag ->
+                    TagRegistrati(idTag = tag, idOperazione = operazioneId.toInt())
+                }
+                tagRegistratiDao.insertAll(tagsToInsert)
+            }
         }
     }
 }
 
 class InventoryViewModelFactory(
-    private val anagraficaDao: AnagraficaArticoliDao,
-    private val operazioniDao: OperazioniCensimentoDao,
-    private val tagsDao: TagRegistratiDao
+    private val anagraficaArticoliDao: AnagraficaArticoliDao,
+    private val operazioniCensimentoDao: OperazioniCensimentoDao,
+    private val tagRegistratiDao: TagRegistratiDao
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(InventoryViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return InventoryViewModel(anagraficaDao, operazioniDao, tagsDao) as T
+            return InventoryViewModel(anagraficaArticoliDao, operazioniCensimentoDao, tagRegistratiDao) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

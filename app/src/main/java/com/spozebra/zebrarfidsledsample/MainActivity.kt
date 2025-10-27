@@ -23,6 +23,8 @@ class MainActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDReaderLi
     private lateinit var listViewBarcodes: ListView
     private lateinit var radioBtnGroup: RadioGroup
     private lateinit var inventoryButton: Button
+    private lateinit var updateDbButton: Button
+    private lateinit var exportButton: Button // Aggiunto riferimento al pulsante
 
     private var scanConnectionMode: ScanConnectionEnum = ScanConnectionEnum.SledScan
     private var isDWRegistered: Boolean = false
@@ -50,6 +52,8 @@ class MainActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDReaderLi
         listViewBarcodes = findViewById(R.id.listViewBarcodes)
         radioBtnGroup = findViewById(R.id.radioGroup)
         inventoryButton = findViewById(R.id.inventory_button)
+        updateDbButton = findViewById(R.id.update_db_button)
+        exportButton = findViewById(R.id.export_button) // Collegato al layout
 
         tagsList = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList())
         listViewRFID.adapter = tagsList
@@ -68,6 +72,16 @@ class MainActivity : AppCompatActivity(), IBarcodeScannedListener, IRFIDReaderLi
             val intent = Intent(this, InventoryActivity::class.java)
             intent.putExtra("SCAN_MODE", scanConnectionMode.name)
             startActivity(intent)
+        }
+        
+        updateDbButton.setOnClickListener {
+            Toast.makeText(this, "🔄 Aggiornamento anagrafica in corso...", Toast.LENGTH_SHORT).show()
+            app.repopulateDatabaseFromCsv()
+        }
+
+        exportButton.setOnClickListener {
+            Toast.makeText(this, "📦 Esportazione censimento in corso...", Toast.LENGTH_SHORT).show()
+            app.exportCensimentoToFtp()
         }
     }
 
